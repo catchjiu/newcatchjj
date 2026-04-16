@@ -1,0 +1,526 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  member
+  parent
+  coach
+  admin
+  editor
+  competitor
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  overdue
+  cancelled
+}
+
+enum BookingStatus {
+  confirmed
+  cancelled
+  waitlisted
+  attended
+}
+
+model User {
+  id                       Int       @id @default(autoincrement())
+  firstName                String    @map("first_name")
+  lastName                 String    @map("last_name")
+  chineseName              String?   @map("chinese_name")
+  email                    String    @unique
+  passwordHash             String    @map("password_hash")
+  role                     Role      @default(member)
+  memberType               String?   @map("member_type")
+  dob                      DateTime? @db.Date
+  gender                   String?
+  beltColor                String?   @map("belt_color")
+  stripes                  Int       @default(0)
+  academy                  String?
+  academyId                Int?      @map("academy_id")
+  lineId                   String?   @map("line_id")
+  phoneNumber              String?   @map("phone_number")
+  address                  String?
+  profilePictureUrl        String?   @map("profile_picture_url")
+  isVerified               Boolean   @default(false) @map("is_verified")
+  verificationToken        String?   @map("verification_token")
+  waiverAcceptance         Boolean   @default(false) @map("waiver_acceptance")
+  affiliate                Boolean   @default(false)
+  defaultLanguage          String    @default("en") @map("default_language")
+  parentId                 Int?      @map("parent_id")
+  oldCard                  String?   @map("old_card")
+  lastAnnouncementViewedId Int?      @map("last_announcement_viewed_id")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  parent             User?               @relation("ParentChild", fields: [parentId], references: [id])
+  children           User[]              @relation("ParentChild")
+  academy_rel        Academy?            @relation(fields: [academyId], references: [id])
+  activeMembership   ActiveMembership?
+  paymentHistory     PaymentHistory[]
+  bookings           Booking[]
+  waitlistEntries    Waitlist[]
+  sentMessages       Message[]           @relation("SentMessages")
+  receivedMessages   MessageRecipient[]
+  trainingLogs       TrainingLog[]
+  coachingLogs       CoachingLog[]       @relation("CoachingLogCoach")
+  coachingLogsStudent CoachingLog[]      @relation("CoachingLogStudent")
+  coachingReviews    CoachingReview[]
+  oneToOneBookings   OneToOneBooking[]   @relation("StudentBookings")
+  coachBookings      OneToOneBooking[]   @relation("CoachBookings")
+  coachAvailability  CoachAvailability[]
+  passwordResets     PasswordReset[]
+  accounts           Account[]
+  sessions           Session[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            Int     @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       Int      @map("user_id")
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Academy {
+  id        Int      @id @default(autoincrement())
+  name      String
+  nameZh    String?  @map("name_zh")
+  location  String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users User[]
+
+  @@map("academies")
+}
+
+model ActiveMembership {
+  id              Int           @id @default(autoincrement())
+  userId          Int           @unique @map("user_id")
+  membershipType  String        @map("membership_type")
+  startDate       DateTime      @map("start_date") @db.Date
+  endDate         DateTime?     @map("end_date") @db.Date
+  classCredits    Int           @default(0) @map("class_credits")
+  paymentStatus   PaymentStatus @default(pending) @map("payment_status")
+  paymentAmount   Decimal?      @map("payment_amount") @db.Decimal(10, 2)
+  lastPaymentDate DateTime?     @map("last_payment_date") @db.Date
+  paymentDueDate  DateTime?     @map("payment_due_date") @db.Date
+  isFrozen        Boolean       @default(false) @map("is_frozen")
+  freezeStartDate DateTime?     @map("freeze_start_date") @db.Date
+  freezeEndDate   DateTime?     @map("freeze_end_date") @db.Date
+  planId          Int?          @map("plan_id")
+  status          String        @default("active")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan           MembershipPlan?  @relation(fields: [planId], references: [id])
+  paymentHistory PaymentHistory[]
+  freezeLogs     MembershipFreezeLog[]
+
+  @@map("active_memberships")
+}
+
+model MembershipPlan {
+  id          Int      @id @default(autoincrement())
+  name        String
+  nameZh      String?  @map("name_zh")
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(10, 2)
+  currency    String   @default("TWD")
+  duration    Int      // months
+  classCredits Int     @default(0) @map("class_credits")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  memberships ActiveMembership[]
+
+  @@map("membership_plans")
+}
+
+model MembershipFreezeLog {
+  id           Int      @id @default(autoincrement())
+  membershipId Int      @map("membership_id")
+  freezeStart  DateTime @map("freeze_start") @db.Date
+  freezeEnd    DateTime @map("freeze_end") @db.Date
+  reason       String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  membership ActiveMembership @relation(fields: [membershipId], references: [id])
+
+  @@map("membership_freeze_log")
+}
+
+model PaymentHistory {
+  id            Int           @id @default(autoincrement())
+  userId        Int           @map("user_id")
+  membershipId  Int?          @map("membership_id")
+  paymentAmount Decimal       @map("payment_amount") @db.Decimal(10, 2)
+  paymentDate   DateTime      @map("payment_date") @db.Date
+  paymentMethod String?       @map("payment_method")
+  paymentStatus PaymentStatus @map("payment_status")
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  user       User              @relation(fields: [userId], references: [id])
+  membership ActiveMembership? @relation(fields: [membershipId], references: [id])
+
+  @@map("payment_history")
+}
+
+model Class {
+  id          Int      @id @default(autoincrement())
+  name        String
+  nameZh      String?  @map("name_zh")
+  dayOfWeek   Int      @map("day_of_week") // 0=Sunday, 6=Saturday
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  coachId     Int?     @map("coach_id")
+  capacity    Int      @default(20)
+  isActive    Boolean  @default(true) @map("is_active")
+  memberTypes Json     @map("member_types") // JSON array of allowed member types
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  bookings  Booking[]
+  waitlist  Waitlist[]
+
+  @@map("classes")
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  userId      Int           @map("user_id")
+  classId     Int           @map("class_id")
+  bookingDate DateTime      @map("booking_date") @db.Date
+  status      BookingStatus @default(confirmed)
+  attended    Boolean       @default(false)
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id])
+  class Class @relation(fields: [classId], references: [id])
+
+  @@unique([userId, classId, bookingDate])
+  @@map("bookings")
+}
+
+model Waitlist {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  classId     Int      @map("class_id")
+  bookingDate DateTime @map("booking_date") @db.Date
+  requestDate DateTime @default(now()) @map("request_date")
+
+  user  User  @relation(fields: [userId], references: [id])
+  class Class @relation(fields: [classId], references: [id])
+
+  @@unique([userId, classId, bookingDate])
+  @@map("waitlist")
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  senderId  Int      @map("sender_id")
+  subject   String
+  body      String   @db.Text
+  threadId  Int?     @map("thread_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sender     User               @relation("SentMessages", fields: [senderId], references: [id])
+  recipients MessageRecipient[]
+
+  @@map("messages")
+}
+
+model MessageRecipient {
+  id         Int      @id @default(autoincrement())
+  messageId  Int      @map("message_id")
+  recipientId Int     @map("recipient_id")
+  isRead     Boolean  @default(false) @map("is_read")
+  readAt     DateTime? @map("read_at")
+
+  message   Message @relation(fields: [messageId], references: [id])
+  recipient User    @relation(fields: [recipientId], references: [id])
+
+  @@map("message_recipients")
+}
+
+model BlogPost {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  title       String
+  titleZh     String?   @map("title_zh")
+  excerpt     String?   @db.Text
+  excerptZh   String?   @map("excerpt_zh") @db.Text
+  content     String    @db.LongText
+  contentZh   String?   @map("content_zh") @db.LongText
+  featuredImage String? @map("featured_image")
+  authorId    Int?      @map("author_id")
+  isPublished Boolean   @default(false) @map("is_published")
+  publishDate DateTime? @map("publish_date")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  categories BlogPostCategory[]
+  comments   BlogComment[]
+
+  @@map("blog_posts")
+}
+
+model BlogCategory {
+  id      Int    @id @default(autoincrement())
+  name    String @unique
+  nameZh  String? @map("name_zh")
+  slug    String @unique
+
+  posts BlogPostCategory[]
+
+  @@map("blog_categories")
+}
+
+model BlogPostCategory {
+  postId     Int @map("post_id")
+  categoryId Int @map("category_id")
+
+  post     BlogPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  category BlogCategory @relation(fields: [categoryId], references: [id])
+
+  @@id([postId, categoryId])
+  @@map("blog_post_categories")
+}
+
+model BlogComment {
+  id        Int      @id @default(autoincrement())
+  postId    Int      @map("post_id")
+  authorName String  @map("author_name")
+  email     String
+  content   String   @db.Text
+  isApproved Boolean @default(false) @map("is_approved")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("blog_comments")
+}
+
+model SiteContent {
+  id          Int      @id @default(autoincrement())
+  type        String   // 'news' | 'announcement' | 'event'
+  title       String
+  titleZh     String?  @map("title_zh")
+  content     String   @db.Text
+  contentZh   String?  @map("content_zh") @db.Text
+  publishDate DateTime @map("publish_date")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("site_content")
+}
+
+model Event {
+  id            Int      @id @default(autoincrement())
+  title         String
+  titleZh       String?  @map("title_zh")
+  description   String?  @db.Text
+  descriptionZh String?  @map("description_zh") @db.Text
+  eventDate     DateTime @map("event_date")
+  location      String?
+  capacity      Int?
+  isPublic      Boolean  @default(true) @map("is_public")
+  requiresPayment Boolean @default(false) @map("requires_payment")
+  price         Decimal? @db.Decimal(10, 2)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  registrations EventRegistration[]
+
+  @@map("events")
+}
+
+model EventRegistration {
+  id        Int      @id @default(autoincrement())
+  eventId   Int      @map("event_id")
+  name      String
+  email     String
+  phone     String?
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  event Event @relation(fields: [eventId], references: [id])
+
+  @@map("event_registrations")
+}
+
+model Champion {
+  id          Int      @id @default(autoincrement())
+  userId      Int?     @map("user_id")
+  name        String
+  nameZh      String?  @map("name_zh")
+  competition String
+  result      String
+  year        Int
+  weightClass String?  @map("weight_class")
+  photoUrl    String?  @map("photo_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("champions")
+}
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  title     String
+  titleZh   String?  @map("title_zh")
+  content   String   @db.Text
+  contentZh String?  @map("content_zh") @db.Text
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("announcements")
+}
+
+model TechniqueOfTheWeek {
+  id          Int      @id @default(autoincrement())
+  title       String
+  titleZh     String?  @map("title_zh")
+  description String?  @db.Text
+  videoUrl    String?  @map("video_url")
+  weekStart   DateTime @map("week_start") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("technique_of_the_week")
+}
+
+model TrainingLog {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  date        DateTime @db.Date
+  duration    Int      // minutes
+  technique   String?
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("training_logs")
+}
+
+model CoachAvailability {
+  id        Int      @id @default(autoincrement())
+  coachId   Int      @map("coach_id")
+  dayOfWeek Int      @map("day_of_week")
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  isActive  Boolean  @default(true) @map("is_active")
+
+  coach User @relation(fields: [coachId], references: [id])
+
+  @@map("coach_availability")
+}
+
+model CoachingLog {
+  id         Int      @id @default(autoincrement())
+  coachId    Int      @map("coach_id")
+  studentId  Int      @map("student_id")
+  date       DateTime @db.Date
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  coach   User @relation("CoachingLogCoach", fields: [coachId], references: [id])
+  student User @relation("CoachingLogStudent", fields: [studentId], references: [id])
+
+  @@map("coaching_logs")
+}
+
+model CoachingReview {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  rating    Int
+  comment   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("coaching_reviews")
+}
+
+model OneToOneBooking {
+  id          Int      @id @default(autoincrement())
+  studentId   Int      @map("student_id")
+  coachId     Int      @map("coach_id")
+  bookingDate DateTime @map("booking_date") @db.Date
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  status      String   @default("pending")
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  student User @relation("StudentBookings", fields: [studentId], references: [id])
+  coach   User @relation("CoachBookings", fields: [coachId], references: [id])
+
+  @@map("one_to_one_bookings")
+}
+
+model PasswordReset {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("password_resets")
+}
+
+model TrialMember {
+  id        Int      @id @default(autoincrement())
+  name      String
+  age       Int?
+  phone     String?
+  lineId    String?  @map("line_id")
+  email     String?
+  language  String   @default("en")
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("trial_members")
+}

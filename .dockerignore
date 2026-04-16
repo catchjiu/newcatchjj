@@ -1,0 +1,40 @@
+# Version control
+.git
+.gitignore
+
+# Next.js build output
+.next
+out
+
+# Node modules (reinstalled in Docker)
+node_modules
+
+# Environment files (inject at runtime)
+.env
+.env.*
+!.env.example
+
+# Dev/test files
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+__tests__/
+coverage/
+
+# Editor
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Prisma migrations dev shadow db
+prisma/dev.db
